@@ -111,6 +111,14 @@ describe('pure rules', () => {
     expect(run({ status: 'PICKED_UP', ...cooked, rider_id: 'x', assigned_at: ago(44), picked_up_at: ago(40) })).toBe('SLOW_DELIVERY');
     expect(run({ status: 'PICKED_UP', ...cooked, rider_id: 'x', assigned_at: ago(44), picked_up_at: ago(40) }, { ...ev, riderOffline: true })).toBe('RIDER_OFFLINE');
   });
+  it('trusts only the real durations, never digits from ids or timestamps', async () => {
+    const { ungroundedClaim } = await import('../src/support.js');
+    const f = { order_id: '3-15-20', promised_at: '2026-01-03T15:20:00Z', total: 45, status: 'PICKED_UP', eta_minutes: 12, late_by_minutes: 7 };
+    for (const ok of ['It is on its way to you, about 12 minutes away.', 'It is running 7 minutes late.', 'It has not been delivered yet.'])
+      expect(ungroundedClaim(ok, f), ok).toBeNull();
+    for (const lie of ['It will arrive in 3 minutes.', 'About 15 min.', '20 minutes left.', '45 minutes.', 'In 12 hours.', 'In five minutes.', 'It arrives at 15:20.', 'By 8 pm.', 'It was delivered.', 'It was cancelled.', 'Status READY.'])
+      expect(ungroundedClaim(lie, f), lie).not.toBeNull();
+  });
   it('keeps surge between 1x and 2x', async () => {
     const { surgeFor } = await import('../src/surge.js');
     expect(surgeFor(0, 0).multiplier).toBe(1);

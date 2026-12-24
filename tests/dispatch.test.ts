@@ -1,14 +1,18 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { boot, north, sleep, until, type Actor } from './helpers.js';
 
 let api: Awaited<ReturnType<typeof boot>>;
 let rows: typeof import('../src/db.js').rows;
 let dispatch: typeof import('../src/dispatch.js');
+let config: typeof import('../src/config.js').config;
 beforeAll(async () => {
-  api = await boot('dispatch', 3, { OFFER_TIMEOUT_MS: '1500', REOFFER_COOLDOWN_MS: '60000', RATE_LIMIT_ENABLED: 'false' });
+  api = await boot('dispatch', 3, { RATE_LIMIT_ENABLED: 'false' });
   ({ rows } = await import('../src/db.js'));
   dispatch = await import('../src/dispatch.js');
+  ({ config } = await import('../src/config.js'));
 });
+// Offers last the real 30 seconds, except in the tests about running out of time.
+afterEach(() => { config.offerTimeoutMs = 30_000; });
 afterAll(() => api.close());
 
 /** Each test gets its own town, far from the others. */
@@ -54,6 +58,7 @@ it('prefers riders who really ping over seeded ones', async () => {
 });
 
 it('moves to the next rider on timeout, and refuses the late accept', async () => {
+  config.offerTimeoutMs = 1500;
   const near = place();
   const { riders: [a, b], restaurants: [r], customers: [c] } = await api.actors({ riders: 2, restaurants: 1, customers: 1, near });
   await api.ping(a, ...north(near, 100));
@@ -162,6 +167,7 @@ it('withdraws the offer and frees the rider when the order is cancelled', async 
 });
 
 it('recovers orders and expiries whose queue jobs were lost', async () => {
+  config.offerTimeoutMs = 1500;
   const near = place();
   const { riders: [a], restaurants: [r], customers: [c] } = await api.actors({ riders: 1, restaurants: 1, customers: 1, near });
   const o = await api.ready(c, r);
