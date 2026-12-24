@@ -1,0 +1,117 @@
+# Tomato Live
+
+Order dispatch and live tracking backend. When food is ready, the nearest free rider gets the offer within a second, no order can go to two riders, and customers watch the rider move with a live ETA.
+
+**Docs:** `/docs` (Swagger UI), `/docs/json` (OpenAPI 3.1) · **Design notes and walkthrough answers:** [docs/DESIGN.md](docs/DESIGN.md)
+
+## Run it
+
+```bash
+docker compose up --build        # http://localhost:3000/docs
+```
+
+For development (Node 22+):
+
+```bash
+docker compose up -d postgres redis
+npm install
+EVAL_HOOKS_ENABLED=true npm run dev
+npm test                          # real Postgres and Redis, no mocks
+npm run simulate -- --orders 300 --riders 100 --seconds 120
+```
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  C[Customer] -->|orders, support| API
+  K[Restaurant] -->|READY| API
+  P[Payment provider] -->|signed webhook| API
+  R[Rider] -->|ping every 5 s, accept| API
+  API[Order API] -->|source of truth| PG[(Postgres)]
+  API -->|positions, presence| RD[(Redis GEO)]
+  API -->|dispatch job| Q[[BullMQ queue]]
+  Q --> W[Dispatch worker]
+  W -->|nearest riders| RD
+  W -->|reserve slot + offer| PG
+  RD -->|pub/sub| T[Tracking gateway]
+  T -->|SSE| C
+```
+
+One deployable. `ROLE=all` (default) runs everything; `ROLE=api` and `ROLE=worker` split it for scaling.
+
+| Module | Job |
+|---|---|
+| [orders.ts](src/orders.ts) | State machine, idempotent creation |
+| [dispatch.ts](src/dispatch.ts) | Worker, offers, accept, timeout, sweeper, batching |
+| [locations.ts](src/locations.ts) | Ping ingestion, nearest-rider search, offline detection |
+| [tracking.ts](src/tracking.ts), [geo.ts](src/geo.ts) | SSE gateway, route planning, ETA |
+| [payments.ts](src/payments.ts) | Webhook signature, replay protection |
+| [support.ts](src/support.ts), [delays.ts](src/delays.ts) | Grounded support answers, delay classification |
+| [surge.ts](src/surge.ts), [ratelimit.ts](src/ratelimit.ts) | Surge-aware search, rate limits |
+| [schema.ts](src/schema.ts) | Tables and the constraints that back the guarantees |
+
+## Walk through an order
+
+```bash
+B=http://localhost:3000
+curl -s $B/api/eval/actors -H 'content-type: application/json' \
+  -d '{"riders":3,"restaurants":1,"customers":1,"near":{"lat":12.97,"lng":77.59},"rider_capacity":2}'
+
+# customer
+curl -s $B/api/orders -H "authorization: Bearer $CUSTOMER" -H 'Idempotency-Key: demo-1' -H 'content-type: application/json' \
+  -d '{"restaurant_id":"...","items":[{"name":"Masala Dosa","qty":2}],"drop":{"lat":12.98,"lng":77.60}}'
+curl -N $B/api/orders/$ORDER/track -H "authorization: Bearer $CUSTOMER"      # live stream
+
+# payment provider: X-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>
+# restaurant
+curl -s $B/api/orders/$ORDER/status -H "authorization: Bearer $RESTAURANT" -H 'content-type: application/json' -d '{"status":"READY"}'
+# rider
+curl -s $B/api/riders/$RIDER/offers -H "authorization: Bearer $RIDER_TOKEN"
+curl -s -X POST $B/api/riders/$RIDER/offers/$OFFER/accept -H "authorization: Bearer $RIDER_TOKEN"
+```
+
+## Rules worth knowing
+
+**Order states.** PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED.
+
+| To | Who | From |
+|---|---|---|
+| ACCEPTED | successful payment, or restaurant/admin once paid | PLACED |
+| READY | restaurant, admin | ACCEPTED |
+| PICKED_UP, DELIVERED | the assigned rider, admin | READY, PICKED_UP |
+| CANCELLED | customer | PLACED, ACCEPTED |
+| CANCELLED | restaurant, admin | PLACED, ACCEPTED, READY |
+
+Anything else is `409 ILLEGAL_TRANSITION`. A successful payment accepts the order by itself (`AUTO_ACCEPT_ON_PAYMENT=false` leaves that to the restaurant); the restaurant may still post ACCEPTED once to acknowledge it. Cancelling a paid order sets `payment_status` to `REFUND_PENDING`.
+
+**Idempotency.** `Idempotency-Key` is required, per customer. First call 201, repeats 200 with the same order and `Idempotency-Replayed: true`, same key with another body 422.
+
+**Money.** `total` and webhook `amount` are rupees and must match. Menu prices always beat client prices. Items that are not on the menu are only accepted while the eval hooks are on (or with `ALLOW_UNLISTED_ITEMS=true`).
+
+**Webhook.** Forged, unsigned, or more than 5 minutes old: 401. The same event id again: 200 with `duplicate: true` and no effect, because providers retry until they see a 2xx.
+
+**Errors.** Always `{"error": {"code", "message", "details"?, "request_id"}}`.
+
+**Tracking (SSE).** `GET /api/orders/:id/track` with a bearer header, or `?token=` for browsers' `EventSource`. Events are `snapshot`, `status`, `location` and `eta`; each carries the full state:
+
+```json
+{"type":"location","order_id":"…","status":"PICKED_UP","rider_id":"…","rider":{"id":"…","lat":12.97,"lng":77.59,"at":"…"},
+ "location":{"lat":12.97,"lng":77.59},"eta_seconds":412,"eta_minutes":7,"eta_at":"…","at":"…"}
+```
+
+**Support.** `POST /api/support/ask` with `{"question", "order_id"?}`. Facts come only from tool calls that re-check ownership, and are returned in `tool_calls`. If `ANTHROPIC_API_KEY` is set, Claude (`claude-opus-5-6`) phrases the answer and a checker throws away any status or time the tools did not return. Without a key, or if the model fails, templates answer from the same facts. Ops get `GET /api/ops/delays` with every troubled order classified by reason.
+
+## Bonus features
+
+- **Batching:** a second order from the same kitchen going the same way prefers the rider already heading there. Both share a `batch_id`, `GET /api/riders/:id/route` gives the best stop order, and each customer's ETA accounts for the other stop.
+- **Surge-aware assignment:** when waiting orders outnumber free slots nearby, the search radius grows by up to 60% and offers pay up to 2x. See `GET /api/ops/surge?lat=&lng=`.
+- **Rate limiting:** Redis-backed, per user or IP, with `X-RateLimit-*` and `Retry-After` headers. Sign-in is limited to 30 a minute.
+
+## Deploy
+
+[render.yaml](render.yaml) describes the web service, Postgres and Redis. In Render choose **New → Blueprint**, pick this repository, and fill in `ADMIN_EMAIL` and `ADMIN_PASSWORD` (`ANTHROPIC_API_KEY` is optional). Any host that runs a Dockerfile works with the variables in [.env.example](.env.example).
+
+`EVAL_HOOKS_ENABLED=true` exposes `POST /api/eval/actors`, which hands out tokens to anyone. Turn it off for real use.
+
+Render's free web service sleeps after 15 idle minutes, so open `/health` shortly before a demo.
