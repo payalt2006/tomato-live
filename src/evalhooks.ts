@@ -3,10 +3,12 @@ import { Type } from '@sinclair/typebox';
 import type { FastifyInstance } from 'fastify';
 import { insertMenus, signToken, type Role } from './auth.js';
 import { config } from './config.js';
-import { tx } from './db.js';
+import { one, tx } from './db.js';
+import { isUuid, notFound } from './errors.js';
 import type { Point } from './geo.js';
 import { seedPositions } from './locations.js';
-import { Lat, Lng, errors } from './schemas.js';
+import { sign } from './payments.js';
+import { IdParam, Lat, Lng, errors } from './schemas.js';
 
 /** A random point between min and max meters away. */
 function around(c: Point, minM: number, maxM: number): Point {
@@ -59,6 +61,32 @@ export function evalRoutes(app: FastifyInstance) {
       await seedPositions(riders);
       const out = (list: typeof all) => list.map((u) => ({ id: u.id, token: signToken(app, u.id, u.role) }));
       return { riders: out(riders).map((r) => ({ ...r, capacity })), restaurants: out(restaurants), customers: out(customers) };
+    },
+  );
+
+  // The demo page plays the payment provider through this, so the webhook secret never reaches a browser.
+  app.post(
+    '/api/eval/orders/:id/pay',
+    {
+      schema: {
+        tags: ['eval'],
+        summary: 'Have the mock provider send a genuine signed webhook for this order',
+        params: IdParam,
+        body: Type.Object({ event_id: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })) }),
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params as any;
+      const o = isUuid(id) ? await one('SELECT total_paise FROM orders WHERE id = $1', [id]) : undefined;
+      if (!o) throw notFound('Order');
+      const event = { id: (req.body as any).event_id ?? `evt_${randomUUID()}`, type: 'payment.succeeded', data: { order_id: id, amount: o.total_paise / 100 } };
+      const raw = JSON.stringify(event);
+      const t = Math.floor(Date.now() / 1000);
+      const res = await app.inject({
+        method: 'POST', url: '/api/payments/webhook', payload: raw,
+        headers: { 'content-type': 'application/json', 'x-signature': `t=${t},v1=${sign(config.webhookSecret, t, raw)}` },
+      });
+      return reply.code(res.statusCode).send(res.json());
     },
   );
 }

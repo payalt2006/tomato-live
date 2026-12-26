@@ -4,10 +4,12 @@ Order dispatch and live tracking backend. When food is ready, the nearest free r
 
 **Docs:** `/docs` (Swagger UI), `/docs/json` (OpenAPI 3.1) · **Design notes and walkthrough answers:** [docs/DESIGN.md](docs/DESIGN.md)
 
+![The demo page](docs/page.png)
+
 ## Run it
 
 ```bash
-docker compose up --build        # http://localhost:3000/docs
+docker compose up --build        # http://localhost:3000 (live demo page), /docs (API)
 ```
 
 For development (Node 22+):
@@ -18,7 +20,12 @@ npm install
 EVAL_HOOKS_ENABLED=true npm run dev
 npm test                          # real Postgres and Redis, no mocks
 npm run simulate -- --orders 300 --riders 100 --seconds 120
+npm run check                     # 27 contract checks, also against a live URL with -- --url
 ```
+
+## The page
+
+`/` is a small frontend ([public/](public), plain HTML, CSS and JavaScript, no build step). It places real orders and follows them over SSE, sends deliberately bad requests to show how they are refused, and talks to support. It creates its test accounts through the eval hooks, so it needs `EVAL_HOOKS_ENABLED=true`.
 
 ## How it fits together
 
@@ -111,6 +118,13 @@ Anything else is `409 ILLEGAL_TRANSITION`. A successful payment accepts the orde
 ## Deploy
 
 [render.yaml](render.yaml) describes the web service, Postgres and Redis. In Render choose **New → Blueprint**, pick this repository, and fill in `ADMIN_EMAIL` and `ADMIN_PASSWORD` (`ANTHROPIC_API_KEY` is optional). Any host that runs a Dockerfile works with the variables in [.env.example](.env.example).
+
+Then check the live service, from a clone with `npm install` done:
+
+```bash
+npm run check -- --url https://your-app.onrender.com
+npm run simulate -- --url https://your-app.onrender.com --orders 300 --riders 100 --seconds 120
+```
 
 `EVAL_HOOKS_ENABLED=true` exposes `POST /api/eval/actors`, which hands out tokens to anyone. Turn it off for real use.
 

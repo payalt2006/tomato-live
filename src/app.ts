@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
+import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import Fastify, { LogController, type FastifyError } from 'fastify';
@@ -78,6 +80,9 @@ export async function buildApp() {
   });
   await app.register(swaggerUi, { routePrefix: '/docs', uiConfig: { persistAuthorization: true, docExpansion: 'list' } });
 
+  // The demo page. public/ sits beside both src/ and dist/.
+  await app.register(fastifyStatic, { root: fileURLToPath(new URL('../public', import.meta.url)), decorateReply: false });
+
   // Routes go in a child context so that swagger sees them all.
   await app.register(async (r) => {
     authRoutes(r as any);
@@ -95,7 +100,6 @@ export async function buildApp() {
       reply.code(ok ? 200 : 503);
       return { ok, postgres: db.status === 'fulfilled', redis: cache.status === 'fulfilled' };
     });
-    r.get('/', { schema: { hide: true } }, async () => ({ name: 'Tomato Live', docs: '/docs', openapi: '/docs/json', health: '/health' }));
   });
   return app;
 }
