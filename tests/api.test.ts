@@ -68,7 +68,7 @@ describe('auth, validation, errors', () => {
     const page = await api.call('GET', '/');
     expect(page.status).toBe(200);
     expect(page.body).toContain('Tomato Live');
-    for (const f of ['/app.js', '/style.css', '/fonts/league-gothic.woff2']) expect((await api.call('GET', f)).status, f).toBe(200);
+    for (const f of ['/main.js', '/engine.js', '/sprites.js', '/net.js', '/sound.js', '/game.css', '/fonts/jersey-10.woff2']) expect((await api.call('GET', f)).status, f).toBe(200);
     const o = (await api.place(c, r)).body;
     const pay = () => api.call('POST', `/api/eval/orders/${o.id}/pay`, null, { event_id: `demo-${o.id}` });
     expect((await pay()).body).toMatchObject({ order_status: 'ACCEPTED', duplicate: false });

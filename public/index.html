@@ -3,114 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tomato Live: food is ready, who's nearest?</title>
-<meta name="description" content="Order dispatch and live tracking. Place a real order and watch the nearest rider bring it.">
-<meta name="theme-color" content="#E3E5FC">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%232B2773'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFC9B5'/%3E%3C/svg%3E">
-<link rel="preload" href="/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
+<title>Tomato Live: deliver it hot</title>
+<meta name="description" content="A pixel delivery game on a real dispatch backend. Your order, your rider and your position are live API calls.">
+<meta name="theme-color" content="#1a1c2c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23e8343f' d='M2 2h4v1h1v3H6v1H2V6H1V3h1z'/%3E%3Cpath fill='%233fae4a' d='M2 1h4v1H2zM3 0h1v1H3z'/%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/game.css">
 </head>
-<body data-status="IDLE">
-<a class="skip" href="#live">Skip to the live map</a>
+<body data-status="IDLE" data-scene="title">
+<a class="skip" href="#start">Skip to start</a>
 
-<header class="top">
-  <a class="brand" href="/">Tomato Live</a>
-  <nav aria-label="Main">
-    <a href="#journey">Journey</a>
-    <a href="#break">Break it</a>
-    <a href="#ask">Ask</a>
-    <a href="/docs">API docs</a>
-  </nav>
-</header>
+<section class="play" id="live" aria-label="Delivery game">
+  <div class="screen" id="screen"><canvas id="game" role="img" aria-label="A tomato on a scooter riding through a pixel city"></canvas></div>
+
+  <header class="hud">
+    <a class="brand" href="#live">Tomato Live</a>
+    <div class="stat heat" aria-label="Food heat"><span id="heat"></span></div>
+    <div class="stat"><i class="coin"></i><b id="coins">0</b></div>
+    <div class="stat"><small>Score</small><b id="score">0</b></div>
+    <div class="stat eta"><small>ETA</small><b id="eta">--</b><small id="eta-unit">min</small></div>
+    <button id="sound" class="mini" type="button" aria-pressed="false">Sound off</button>
+  </header>
+
+  <ol class="track" id="steps" aria-label="Order status from the server">
+    <li data-s="PLACED">Placed</li><li data-s="ACCEPTED">Accepted</li><li data-s="READY">Ready</li><li data-s="PICKED_UP">Picked up</li><li data-s="DELIVERED">Delivered</li>
+  </ol>
+
+  <div class="title" id="title">
+    <h1><span>Deliver</span> <span>it hot!</span></h1>
+    <p>Place an order, then ride it across town yourself. Every step is a real call to the dispatch server.</p>
+    <button id="start" class="btn big" type="button">Start</button>
+    <label class="check"><input type="checkbox" id="decline"> First rider says no</label>
+    <p class="keys touch">Tap to jump, tap again for a double.</p>
+    <p class="keys typed"><kbd>Space</kbd> or tap to jump, twice for a double. <kbd>→</kbd> faster, <kbd>←</kbd> slower.</p>
+  </div>
+
+  <aside class="wire" aria-label="Live from the server"><h2>Live from the server</h2><ul id="log"></ul></aside>
+
+  <div class="card" id="result" role="dialog" aria-labelledby="rank-line" hidden>
+    <p class="rank" id="rank">S</p>
+    <h2 id="rank-line">Delivered!</h2>
+    <dl id="tally"></dl>
+    <div class="row"><button class="btn" id="again" type="button">Ride again</button><a class="btn alt" href="#break">Fight the bosses</a></div>
+  </div>
+
+  <div class="dialog" id="dialog"><canvas id="face" width="19" height="21" aria-hidden="true"></canvas><p id="say" aria-live="polite">The riders are out there. Give them something to carry.</p></div>
+  <div class="pads" aria-label="Touch controls"><button type="button" id="slow">Slow</button><button type="button" id="hop">Jump</button><button type="button" id="fast">Fast</button></div>
+</section>
 
 <main>
-  <section class="hero" id="live">
-    <h1><span>Food is ready.</span> <span>Who’s nearest?</span></h1>
-    <div class="hero-row">
-      <p>Place an order and the backend finds the closest free rider, holds a slot for them, and streams every turn they take. This is the real API, not a recording.</p>
-      <div class="actions">
-        <button id="run" class="btn">Place an order</button>
-        <label class="check"><input type="checkbox" id="decline"> First rider says no</label>
-      </div>
-    </div>
-
-    <div class="board">
-      <div class="map-wrap">
-        <svg id="map" viewBox="-1400 -1050 2800 2100" role="img" aria-label="Map with the restaurant, the customer and nearby riders"></svg>
-        <ul class="legend" aria-hidden="true">
-          <li><i class="k-kitchen"></i>Kitchen</li><li><i class="k-home"></i>Your door</li><li><i class="k-rider"></i>Rider</li><li><i class="k-mine"></i>Your rider</li>
-        </ul>
-      </div>
-      <aside class="tracker" aria-label="Order tracker">
-        <p class="eta"><span id="eta">Hungry?</span><small id="eta-unit"></small></p>
-        <p id="headline" class="headline" aria-live="polite">The riders are out there. Give them something to carry.</p>
-        <ol class="steps" id="steps">
-          <li data-s="PLACED">Placed</li><li data-s="ACCEPTED">Accepted</li><li data-s="READY">Ready</li><li data-s="PICKED_UP">Picked up</li><li data-s="DELIVERED">Delivered</li>
-        </ol>
-        <ul id="log" class="log" aria-label="Events from the server" tabindex="0"></ul>
-      </aside>
-    </div>
-    <p class="fine">Riders here move faster than traffic so you don’t wait. The ETA assumes a normal city speed.</p>
+  <section class="world" id="journey">
+    <h2>One order, five stops</h2>
+    <div class="map"><canvas id="map" width="400" height="130" aria-hidden="true"></canvas><div id="nodes"></div></div>
+    <div class="panel" id="stop" aria-live="polite"><h3></h3><p class="lead"></p><p></p></div>
   </section>
 
-  <section id="journey" class="journey" aria-label="The journey of an order">
-    <article class="stage s-placed">
-      <h2>Placed</h2>
-      <div><p class="lead">Tap twice, pay once.</p>
-      <p>Phones lose signal and thumbs get impatient. Every order carries a key, and the same key always returns the same order, even when twenty copies land in the same instant.</p></div>
-    </article>
-    <article class="stage s-accepted">
-      <h2>Accepted</h2>
-      <div><p class="lead">No payment, no cooking.</p>
-      <p>The kitchen only hears about an order after the payment provider sends a signed message. A forged signature is refused, an old one is refused, and a repeated one changes nothing.</p></div>
-    </article>
-    <article class="stage s-ready">
-      <h2>Ready</h2>
-      <div><p class="lead">One rider gets the offer.</p>
-      <p>A worker looks for riders seen in the last minute, nearest first, and reserves a slot for the best one. They have thirty seconds. Silence passes the order on, and a late yes gets a polite no.</p></div>
-    </article>
-    <article class="stage s-picked_up">
-      <h2>Picked up</h2>
-      <div><p class="lead">Every turn, as it happens.</p>
-      <p>The rider’s phone reports its position every five seconds. Your screen gets it straight away, with an ETA worked out again each time. If they carry two orders, yours counts the other stop.</p></div>
-    </article>
-    <article class="stage s-delivered">
-      <h2>Delivered</h2>
-      <div><p class="lead">The slot opens again.</p>
-      <p>The moment the food changes hands, that rider is free, and the order that has waited longest nearby is offered to them.</p></div>
-    </article>
+  <section class="arena" id="break">
+    <h2>Boss fights</h2>
+    <p class="lead">Five villains, five real attacks on this server. Pick one and send it in.</p>
+    <div class="bosses" id="bosses" role="group" aria-label="Choose a boss"></div>
+    <div class="fight"><div class="ring"><canvas id="ring" width="360" height="140" role="img" aria-label="The boss facing the server tower"></canvas></div>
+    <div class="verdict"><div><h3 id="boss-name"></h3><p id="boss-text" aria-live="polite"></p></div><button class="btn" id="attack" type="button">Send the attack</button></div></div>
   </section>
 
-  <section id="break" class="break">
-    <h2>Go on, break it</h2>
-    <p class="lead">Each button sends the bad request for real and shows what the server said.</p>
-    <div class="tries" id="tries"></div>
-  </section>
-
-  <section id="ask" class="ask">
-    <h2>Where is my order?</h2>
-    <div class="ask-row">
-      <p class="lead">Support looks your order up before it says a word. It never guesses a status.</p>
-      <div class="chat">
-        <div id="chat" class="msgs" aria-live="polite"><p class="msg them">Place an order above, then ask me about it.</p></div>
-        <div class="chips" id="chips">
-          <button type="button">Where is my order?</button><button type="button">Why is it late?</button><button type="button">It was delivered, right?</button>
-        </div>
-        <form id="ask-form">
-          <label for="q" class="sr">Your question</label>
-          <input id="q" maxlength="300" autocomplete="off" placeholder="Ask about your order">
-          <button class="btn small">Ask</button>
-        </form>
-      </div>
+  <section class="talk" id="ask">
+    <h2>Ask the control room</h2>
+    <p class="lead">Support looks your order up before it says a word. It never guesses a status.</p>
+    <div class="npc">
+      <canvas id="npc" width="60" height="60" aria-hidden="true"></canvas>
+      <div class="box"><p id="q-echo" class="you" hidden></p><p id="answer" aria-hidden="true">Ride an order first, then ask me anything about it.</p><p id="answer-live" class="sr" aria-live="polite"></p></div>
+      <div class="choices" id="chips"><button type="button">Where is my order?</button><button type="button">Why is it late?</button><button type="button">It was delivered, right?</button></div>
+      <form id="ask-form"><label for="q" class="sr">Your question</label><input id="q" maxlength="300" autocomplete="off" placeholder="Type your own question"><button class="btn">Ask</button></form>
     </div>
   </section>
 </main>
 
 <footer>
-  <p class="big">300 orders. 100 riders. 45 seconds. 0 double assignments.</p>
-  <p>Measured with the simulator in the repository, on one laptop.</p>
+  <h2>High scores</h2>
+  <table><tbody>
+    <tr><th scope="row">Orders delivered</th><td>300</td></tr><tr><th scope="row">Riders on the road</th><td>100</td></tr><tr><th scope="row">Seconds to place them</th><td>45</td></tr><tr class="zero"><th scope="row">Double assignments</th><td>0</td></tr><tr><th scope="row">Your best ride</th><td id="best">none yet</td></tr>
+  </tbody></table>
+  <p>The first four were measured with the simulator in the repository, on one laptop. In the game, riders move faster than traffic; the ETA assumes a normal city speed.</p>
   <p class="links"><a href="/docs">API docs</a><a href="https://github.com/payalt2006/tomato-live">Source on GitHub</a><span>Built by Payal Tatawat</span></p>
 </footer>
-<script src="/app.js" type="module"></script>
+<script src="/main.js" type="module"></script>
 </body>
 </html>

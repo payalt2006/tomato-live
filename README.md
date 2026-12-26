@@ -4,7 +4,7 @@ Order dispatch and live tracking backend. When food is ready, the nearest free r
 
 **Docs:** `/docs` (Swagger UI), `/docs/json` (OpenAPI 3.1) · **Design notes and walkthrough answers:** [docs/DESIGN.md](docs/DESIGN.md)
 
-![The demo page](docs/page.png)
+![The demo page: a pixel game where a tomato on a scooter delivers a real order](docs/page.png)
 
 ## Run it
 
@@ -25,7 +25,7 @@ npm run check                     # 27 contract checks, also against a live URL 
 
 ## The page
 
-`/` is a small frontend ([public/](public), plain HTML, CSS and JavaScript, no build step). It places real orders and follows them over SSE, sends deliberately bad requests to show how they are refused, and talks to support. It creates its test accounts through the eval hooks, so it needs `EVAL_HOOKS_ENABLED=true`.
+`/` is a small pixel game ([public/](public), plain HTML, CSS and JavaScript, no build step, every sprite drawn in code). Press Start to place a real order, then ride it across town: the scooter's position goes to the API about twice a second, and the status and ETA on screen come back over SSE. Leave the controls alone and it rides itself. Hitting things only costs points, never the order. Further down, five bosses send deliberately bad requests to show how they are refused, and a chat talks to support. It creates its test accounts through the eval hooks, so it needs `EVAL_HOOKS_ENABLED=true`.
 
 ## How it fits together
 
