@@ -1,3 +1,5 @@
+import { parseModels } from './llm.js';
+
 const env = process.env;
 const num = (key: string, fallback: number) => {
   const raw = env[key];
@@ -50,4 +52,11 @@ export const config = {
   rateLimitEnabled: bool('RATE_LIMIT_ENABLED', true),
   anthropicKey: env.ANTHROPIC_API_KEY || undefined,
   supportModel: env.SUPPORT_MODEL ?? 'claude-opus-5-6',
+  /** Tried in order; providers without a key are skipped. The order comes from `npm run bench`, see the README. */
+  supportModels: parseModels(env.SUPPORT_MODELS || [
+    'groq:qwen/qwen3.8-27b',
+    'groq:openai/gpt-oss-120b',
+    'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b',
+    'openrouter:qwen/qwen4-35b-a3b',
+  ].join(',')),
 };

@@ -21,7 +21,8 @@ export async function boot(name: string, redisDb: number, env: Record<string, st
   r.disconnect();
   Object.assign(process.env, {
     DATABASE_URL: url.href, REDIS_URL: redisUrl, EVAL_HOOKS_ENABLED: 'true', LOG_LEVEL: 'error', PAYMENT_WEBHOOK_SECRET: SECRET,
-    ADMIN_EMAIL: 'ops@tomato.test', ADMIN_PASSWORD: 'test-only-admin-pass', ANTHROPIC_API_KEY: '', ...env,
+    ADMIN_EMAIL: 'ops@tomato.test', ADMIN_PASSWORD: 'test-only-admin-pass', ANTHROPIC_API_KEY: '',
+    GROQ_API_KEY: '', OPENROUTER_API_KEY: '', NVIDIA_API_KEY: '', SUPPORT_MODELS: '', ...env,
   });
   const { startServer } = await import('../src/server.js');
   const server = await startServer(0);

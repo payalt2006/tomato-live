@@ -17,7 +17,10 @@ services:
       - { key: LOG_LEVEL, value: warn }
       - { key: ADMIN_EMAIL, sync: false }
       - { key: ADMIN_PASSWORD, sync: false }
-      - { key: ANTHROPIC_API_KEY, sync: false }
+      # Support models, best first. Any one is enough; without any, templates answer.
+      - { key: GROQ_API_KEY, sync: false }
+      - { key: NVIDIA_API_KEY, sync: false }
+      - { key: OPENROUTER_API_KEY, sync: false }
   - type: keyvalue
     name: tomato-redis
     plan: free

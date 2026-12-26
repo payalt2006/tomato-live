@@ -103,7 +103,7 @@ await Promise.all([
       api.call('POST', '/api/support/ask', c.token, { question: 'Where is my order?', order_id: order.id }),
       api.call('POST', '/api/support/ask', other.token, { question: 'Where is my order?', order_id: order.id }),
     ]);
-    check('Support', 'answer matches the real status', ask.status === 200 && ask.body.status === 'PICKED_UP' && ask.body.tool_calls?.length > 0, `"${ask.body.answer}"`);
+    check('Support', 'answer matches the real status', ask.status === 200 && ask.body.status === 'PICKED_UP' && ask.body.tool_calls?.length > 0, `by ${ask.body.model ?? 'template'}: "${ask.body.answer}"`);
     check('Support', "someone else's order is refused", peek.status === 403 || peek.status === 404, peek.status);
     await api.status(order.id, close, 'DELIVERED');
     await until('the delivered event', async () => stream.events.some((e) => e.data.status === 'DELIVERED'), 10_000);

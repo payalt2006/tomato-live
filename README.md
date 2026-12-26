@@ -107,7 +107,20 @@ Anything else is `409 ILLEGAL_TRANSITION`. A successful payment accepts the orde
  "location":{"lat":12.97,"lng":77.59},"eta_seconds":412,"eta_minutes":7,"eta_at":"…","at":"…"}
 ```
 
-**Support.** `POST /api/support/ask` with `{"question", "order_id"?}`. Facts come only from tool calls that re-check ownership, and are returned in `tool_calls`. If `ANTHROPIC_API_KEY` is set, Claude (`claude-opus-5-6`) phrases the answer and a checker throws away any status or time the tools did not return. Without a key, or if the model fails, templates answer from the same facts. Ops get `GET /api/ops/delays` with every troubled order classified by reason.
+**Support.** `POST /api/support/ask` with `{"question", "order_id"?}`. Facts come only from tool calls that re-check ownership, and are returned in `tool_calls`. A language model looks the order up and phrases the answer, and a checker throws away any status or time the tools did not return. If a model fails, runs out of quota or invents something, the next one is tried; if none is left, templates answer from the same facts. Ops get `GET /api/ops/delays` with every troubled order classified by reason.
+
+### Support models
+
+Four models are tried in this order, across three providers, so one provider's outage or daily limit does not stop support. The order comes from `npm run bench`, which gives each model the same 8 questions through the real prompt, tools and checker: plain ones, a Hindi one, a false claim ("it was already delivered"), and an attempt to make it promise 2 minutes.
+
+| Order | Model | Correct | Median time | Slowest | Tokens/s |
+|---|---|---|---|---|---|
+| 1 | Qwen 3.8 27B (Groq) | 8/8 | 1.1 s | 1.5 s | 88 |
+| 2 | GPT-OSS 120B (Groq) | 8/8 | 1.2 s | 1.4 s | 80 |
+| 3 | Nemotron 3.5 Super 120B (NVIDIA) | 8/8 | 1.7 s | 2.1 s | 49 |
+| 4 | Qwen 4 35B (OpenRouter) | 8/8 | 2.0 s | 2.8 s | 40 |
+
+One run on 26 December 2026, on free tiers where available. Times cover the whole answer including the lookup, and tokens/s is measured over that time. Set `GROQ_API_KEY`, `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` (any one is enough), or choose others with `SUPPORT_MODELS=provider:model,...`. With `ANTHROPIC_API_KEY`, Claude is asked first. The customer's question and order facts (no names or phone numbers) go to the provider that answers.
 
 ## Bonus features
 
@@ -117,7 +130,7 @@ Anything else is `409 ILLEGAL_TRANSITION`. A successful payment accepts the orde
 
 ## Deploy
 
-[render.yaml](render.yaml) describes the web service, Postgres and Redis. In Render choose **New → Blueprint**, pick this repository, and fill in `ADMIN_EMAIL` and `ADMIN_PASSWORD` (`ANTHROPIC_API_KEY` is optional). Any host that runs a Dockerfile works with the variables in [.env.example](.env.example).
+[render.yaml](render.yaml) describes the web service, Postgres and Redis. In Render choose **New → Blueprint**, pick this repository, and fill in `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the model keys are optional). Any host that runs a Dockerfile works with the variables in [.env.example](.env.example).
 
 Then check the live service, from a clone with `npm install` done:
 

@@ -8,13 +8,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "start": "node dist/main.js",
     "test": "vitest run",
     "simulate": "tsx scripts/simulate.ts",
-    "check": "tsx scripts/check.ts"
+    "check": "tsx scripts/check.ts",
+    "bench": "tsx --env-file-if-exists=.env scripts/bench.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
