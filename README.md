@@ -120,7 +120,7 @@ Four models are tried in this order, across three providers, so one provider's o
 | 3 | Nemotron 3.5 Super 120B (NVIDIA) | 8/8 | 1.7 s | 2.1 s | 49 |
 | 4 | Qwen 4 35B (OpenRouter) | 8/8 | 2.0 s | 2.8 s | 40 |
 
-One run on 26 December 2026, on free tiers where available. Times cover the whole answer including the lookup, and tokens/s is measured over that time. Set `GROQ_API_KEY`, `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` (any one is enough), or choose others with `SUPPORT_MODELS=provider:model,...`. With `ANTHROPIC_API_KEY`, Claude is asked first. The customer's question and order facts (no names or phone numbers) go to the provider that answers.
+One run on 26 December 2026, on free tiers where available. Times cover the whole answer including the lookup, and tokens/s is measured over that time. Set `GROQ_API_KEY`, `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` (any one is enough), optionally `GROQ_API_KEY_2` as a spare for both Groq models, or choose others with `SUPPORT_MODELS=provider:model,...`. With `ANTHROPIC_API_KEY`, Claude is asked first. The customer's question and order facts (no names or phone numbers) go to the provider that answers.
 
 ## Bonus features
 

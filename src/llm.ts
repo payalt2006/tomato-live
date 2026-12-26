@@ -1,6 +1,7 @@
 /** Any OpenAI-compatible chat API, with a tool loop. One small client instead of one SDK per provider. */
 const PROVIDERS: Record<string, { base: string; key: string }> = {
   groq: { base: 'https://api.groq.com/openai/v1', key: 'GROQ_API_KEY' },
+  groq2: { base: 'https://api.groq.com/openai/v1', key: 'GROQ_API_KEY_2' }, // a second key, used when the first is out of quota
   openrouter: { base: 'https://openrouter.ai/api/v1', key: 'OPENROUTER_API_KEY' },
   nvidia: { base: 'https://integrate.api.nvidia.com/v1', key: 'NVIDIA_API_KEY' },
 };
@@ -26,7 +27,7 @@ export function parseModels(list: string, env: NodeJS.ProcessEnv = process.env):
 /** Support answers are short lookups, so models that let us ask for less thinking are asked to. */
 function tuning(m: Model): object {
   if (m.id.includes('gpt-oss')) return { reasoning_effort: 'low' };
-  if (m.provider === 'groq' && m.id.includes('qwen')) return { reasoning_effort: 'none' };
+  if (m.provider.startsWith('groq') && m.id.includes('qwen')) return { reasoning_effort: 'none' };
   if (m.provider === 'openrouter') return { reasoning: { enabled: false } };
   if (m.provider === 'nvidia') return { chat_template_kwargs: { enable_thinking: false } };
   return {};

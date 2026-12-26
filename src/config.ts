@@ -55,7 +55,9 @@ export const config = {
   /** Tried in order; providers without a key are skipped. The order comes from `npm run bench`, see the README. */
   supportModels: parseModels(env.SUPPORT_MODELS || [
     'groq:qwen/qwen3.8-27b',
+    'groq2:qwen/qwen3.8-27b',
     'groq:openai/gpt-oss-120b',
+    'groq2:openai/gpt-oss-120b',
     'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b',
     'openrouter:qwen/qwen4-35b-a3b',
   ].join(',')),
