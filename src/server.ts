@@ -1,5 +1,5 @@
 import { buildApp } from './app.js';
-import { ensureAdmin } from './auth.js';
+import { ensureAdmin, ensureDemoLogins } from './auth.js';
 import { config } from './config.js';
 import { migrate, pool } from './db.js';
 import { startPositionFlush, startWorker } from './dispatch.js';
@@ -21,6 +21,7 @@ export async function startServer(port = config.port) {
     }
   }
   await ensureAdmin();
+  await ensureDemoLogins();
   await rebuildLegs();
 
   const worker = config.role === 'api' ? null : startWorker();

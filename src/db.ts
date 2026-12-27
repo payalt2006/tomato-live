@@ -19,6 +19,10 @@ export const one = async <T = any>(sql: string, params: unknown[] = [], on: Runn
  */
 export async function tx<T>(fn: (t: Tx) => Promise<T>): Promise<T> {
   const client = await pool.connect();
+  // The pool only listens for errors on idle clients. Without this, a connection lost mid-transaction would end the process.
+  let lost: Error | undefined;
+  const onError = (err: Error) => (lost = err);
+  client.on('error', onError);
   try {
     await client.query('BEGIN');
     const out = await fn(client);
@@ -28,7 +32,8 @@ export async function tx<T>(fn: (t: Tx) => Promise<T>): Promise<T> {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
-    client.release();
+    client.off('error', onError);
+    client.release(lost);
   }
 }
 

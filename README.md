@@ -1,8 +1,10 @@
 # Tomato Live
 
+**Live:** https://tomato-live-hw9k.onrender.com (a sleeping free server can take a minute to wake)
+
 Order dispatch and live tracking backend. When food is ready, the nearest free rider gets the offer within a second, no order can go to two riders, and customers watch the rider move with a live ETA.
 
-**Docs:** `/docs` (Swagger UI), `/docs/json` (OpenAPI 3.1) · **Design notes and walkthrough answers:** [docs/DESIGN.md](docs/DESIGN.md)
+**Docs:** `/docs` (Swagger UI), `/docs/json` (OpenAPI 3.1) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ![The demo page: a pixel game where a tomato on a scooter delivers a real order](docs/page.png)
 
@@ -22,6 +24,36 @@ npm test                          # real Postgres and Redis, no mocks
 npm run simulate -- --orders 300 --riders 100 --seconds 120
 npm run check                     # 27 contract checks, also against a live URL with -- --url
 ```
+
+## Test logins
+
+These work on the live site through `POST /api/auth/login`, which you can call from `/docs`. The password for all four is `tomato-demo-2026`.
+
+| Role | Email | Account id |
+|---|---|---|
+| Customer | `customer@demo.test` | `00000000-0000-4000-8000-000000000001` |
+| Restaurant | `restaurant@demo.test` | `00000000-0000-4000-8000-000000000002` |
+| Rider | `rider@demo.test` | `00000000-0000-4000-8000-000000000003` |
+| Admin | `admin@demo.test` | `00000000-0000-4000-8000-000000000004` |
+
+Paste the returned token into **Authorize** on `/docs`. The rider is offline until it posts a location; near `12.9716, 77.5946` it is next to the demo restaurant. For many accounts at once, use `POST /api/eval/actors`. The demo logins are shared, hold no real data, and exist only while `EVAL_HOOKS_ENABLED` is on.
+
+## Feature status
+
+| | Feature | Status | Where |
+|---|---|---|---|
+| M1 | Auth, four roles, validation, one error format | Done | [auth.ts](src/auth.ts), [errors.ts](src/errors.ts) |
+| M2 | Order state machine, idempotent creation | Done | [orders.ts](src/orders.ts) |
+| M3 | Rider locations in Redis GEO, offline after 60 s | Done | [locations.ts](src/locations.ts) |
+| M4 | Nearest-rider dispatch, 30 s offers, safe in parallel | Done | [dispatch.ts](src/dispatch.ts) |
+| M5 | Live tracking over SSE with an ETA | Done; the ETA has no traffic data | [tracking.ts](src/tracking.ts) |
+| M6 | Signed, idempotent payment webhook | Done; the provider and refunds are mocked | [payments.ts](src/payments.ts) |
+| M7 | AI support from tool calls, delay reasons for ops | Done | [support.ts](src/support.ts), [delays.ts](src/delays.ts) |
+| G1 | Integration tests for dispatch races | Done | [dispatch.test.ts](tests/dispatch.test.ts) |
+| G2 | Simulator for orders and moving riders | Done | [simulate.ts](scripts/simulate.ts) |
+| Bonus | Batching, surge-aware assignment, rate limiting | Done | [Bonus features](#bonus-features) |
+
+On the live free server on 27 December 2026, the simulator sent 300 orders to 100 riders in 2 minutes: 300 delivered, no double assignments, no rider over capacity. 9 of about 15,000 calls failed to connect.
 
 ## The page
 
@@ -142,3 +174,16 @@ npm run simulate -- --url https://your-app.onrender.com --orders 300 --riders 10
 `EVAL_HOOKS_ENABLED=true` exposes `POST /api/eval/actors`, which hands out tokens to anyone. Turn it off for real use.
 
 Render's free web service sleeps after 15 idle minutes, so open `/health` shortly before a demo.
+
+## AI usage log
+
+This project was built with [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6), directed by Payal Tatawat. Claude wrote the code, tests, page and documentation from the brief and Payal's instructions, and ran the tests and load tests. Commits carry a `Co-Authored-By: Claude` line.
+
+| Date (Dec 2026) | What AI was used for |
+|---|---|
+| 24 | Design, backend, tests, simulator, Docker image and first docs, from the brief |
+| 26 | First demo page, the live contract check, and a benchmark to order the support models from providers Payal chose |
+| 26 | The pixel game page, which Payal asked for after looking at several styles |
+| 27 | Checks and load test on the live deployment, demo logins, and these documents |
+
+**AI inside the product:** support answers are phrased by the models listed under [Support models](#support-models). They can only use facts returned by tool calls, and a checker discards anything else.

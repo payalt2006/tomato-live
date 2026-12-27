@@ -1,4 +1,76 @@
-# Design notes
+# Architecture
+
+One deployable with clear modules: an order API, a queue-driven dispatch worker, rider location ingestion and a realtime tracking gateway. Postgres is the source of truth; Redis holds what is fast and can be rebuilt.
+
+## Diagram
+
+```mermaid
+flowchart LR
+  C[Customer] -->|orders, support| API
+  K[Restaurant] -->|READY| API
+  P[Payment provider] -->|signed webhook| API
+  R[Rider] -->|ping every 5 s, accept| API
+  API[Order API] -->|source of truth| PG[(Postgres)]
+  API -->|positions, presence| RD[(Redis GEO)]
+  API -->|dispatch job| Q[[BullMQ queue]]
+  Q --> W[Dispatch worker]
+  W -->|nearest riders| RD
+  W -->|reserve slot + offer| PG
+  RD -->|pub/sub| T[Tracking gateway]
+  T -->|SSE| C
+```
+
+An order, end to end:
+
+1. `POST /api/orders` stores it as PLACED, once per `Idempotency-Key`.
+2. The signed payment webhook marks it paid and ACCEPTED.
+3. The restaurant posts READY. That commits, then queues a dispatch job; the request never searches for riders.
+4. The worker finds the nearest rider with a free slot in Redis GEO, reserves the slot and creates an offer in Postgres.
+5. The rider accepts within 30 seconds, or the offer expires and the next rider is asked.
+6. Pings go to Redis and are published to the order's channel, and the gateway streams position and ETA to the customer until DELIVERED.
+
+`ROLE=all` runs everything in one process; `ROLE=api` and `ROLE=worker` split it. The module list is in the [README](README.md#how-it-fits-together).
+
+## Data model
+
+```mermaid
+erDiagram
+  users ||--o| riders : "is a"
+  users ||--o| restaurants : "is a"
+  restaurants ||--o{ menu_items : sells
+  users ||--o{ orders : places
+  restaurants ||--o{ orders : cooks
+  riders |o--o{ orders : carries
+  orders ||--o{ offers : "is offered in"
+  riders ||--o{ offers : receives
+  orders ||--o{ order_events : "has history"
+  orders ||--o{ payment_events : "is paid by"
+```
+
+| Table | Holds | Rule the database enforces |
+|---|---|---|
+| `users` | Every account, with its role | Unique email |
+| `riders` | Capacity, current load, last saved position | `0 <= load <= capacity` |
+| `restaurants`, `menu_items` | Kitchens and prices | No negative price |
+| `orders` | Status, payment, items, timestamps, dispatch state | One order per customer and idempotency key; nothing reaches the kitchen unpaid; a carried order has a rider |
+| `offers` | Each time a rider was asked, and the outcome | One pending and one accepted offer per order |
+| `order_events` | Timeline used for delay reasons | |
+| `payment_events` | Webhook events already seen | Event id is the primary key, so a replay does nothing |
+
+Redis holds rider positions (GEO), last-seen times, active deliveries, the BullMQ queue, pub/sub channels and rate limits. Full definitions are in [schema.ts](src/schema.ts).
+
+## Trade-offs
+
+| Choice | Instead of | Why, and what it costs |
+|---|---|---|
+| Postgres row locks and constraints | Redis locks | The guarantee survives a Redis failure or a lock timing out. Costs a few short transactions per order. |
+| Reserve the slot when the offer is made | Reserve on accept | A rider can never be promised too much. A silent rider holds a slot for up to 30 seconds. |
+| Positions in Redis, saved to Postgres every 10 seconds | Every ping in Postgres | Thousands of pings a second stay cheap. A crash loses at most 10 seconds of saved positions. |
+| Server-sent events | WebSocket | Customers only listen, and SSE is plain HTTP. Riders send pings as ordinary requests. |
+| Queue plus a sweep over Postgres | Queue alone | A lost job delays an order by about a second instead of losing it. Costs one small query a second. |
+| Offer to one rider at a time | Broadcast to many | No race between riders and no wasted taps. A silent rider costs 30 seconds. |
+| One process by default | Separate services | Simple to run and deploy. API and worker share a CPU until `ROLE` splits them. |
+| Straight-line ETA with a road factor | Routing service | No outside dependency. It ignores traffic and real roads. |
 
 ## How double assignment is prevented
 

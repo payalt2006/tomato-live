@@ -30,6 +30,18 @@ describe('auth, validation, errors', () => {
     expect((await api.call('POST', '/api/auth/login', null, { email: who.email, password: 'wrong' })).status).toBe(401);
     expect((await api.call('POST', '/api/auth/register', null, { ...who, role: 'admin', email: 'x@example.test' })).status).toBe(400);
   });
+  it('has a working demo login for every role', async () => {
+    const as: Record<string, Actor> = {};
+    for (const role of ['customer', 'restaurant', 'rider', 'admin']) {
+      const res = await api.call('POST', '/api/auth/login', null, { email: `${role}@demo.test`, password: 'tomato-demo-2026' });
+      expect([res.status, res.body.role]).toEqual([200, role]);
+      as[role] = res.body;
+    }
+    const order = await api.ready(as.customer, as.restaurant);
+    expect(order.id).toBeTruthy();
+    expect((await api.ping(as.rider, 12.9716, 77.5946)).status).toBe(200);
+    expect((await api.call('GET', '/api/ops/delays', as.admin.token)).status).toBe(200);
+  });
   it('uses one error shape for every failure', async () => {
     const order = (await api.place(c, r)).body;
     const cases: [number, Promise<any>][] = [

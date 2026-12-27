@@ -78,6 +78,38 @@ export async function ensureAdmin() {
   );
 }
 
+/** Published in the README so that judges can sign in as each role. They exist only while the eval hooks are on. */
+const DEMO_PASSWORD = 'tomato-demo-2026';
+const DEMO: { id: string; role: Role; at: { lat: number; lng: number } | null }[] = [
+  { id: '00000000-0000-4000-8000-000000000001', role: 'customer', at: { lat: 12.9816, lng: 77.6046 } },
+  { id: '00000000-0000-4000-8000-000000000002', role: 'restaurant', at: { lat: 12.9716, lng: 77.5946 } },
+  { id: '00000000-0000-4000-8000-000000000003', role: 'rider', at: null },
+  { id: '00000000-0000-4000-8000-000000000004', role: 'admin', at: null },
+];
+export async function ensureDemoLogins() {
+  if (!config.evalEnabled) {
+    // Turning the hooks off must also close these logins on a database that already has them.
+    await rows('UPDATE users SET password_hash = NULL WHERE id = ANY($1::uuid[])', [DEMO.map((d) => d.id)]);
+    return;
+  }
+  const hash = await hashPassword(DEMO_PASSWORD);
+  await tx(async (t) => {
+    for (const { id, role, at } of DEMO) {
+      const made = await t.query(
+        `INSERT INTO users(id, role, name, email, password_hash, lat, lng) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash RETURNING (xmax = 0) AS fresh`,
+        [id, role, `Demo ${role}`, `${role}@demo.test`, hash, at?.lat, at?.lng],
+      );
+      if (!made.rows[0].fresh) continue;
+      if (role === 'rider') await t.query('INSERT INTO riders(id, capacity) VALUES ($1, 2)', [id]);
+      if (role === 'restaurant') {
+        await t.query('INSERT INTO restaurants(id, name, lat, lng) VALUES ($1,$2,$3,$4)', [id, 'Demo restaurant', at!.lat, at!.lng]);
+        await insertMenus(t, [id]);
+      }
+    }
+  });
+}
+
 const Session = Type.Object({ id: Type.String(), role: Type.String(), token: Type.String() });
 
 export function authRoutes(app: FastifyInstance) {

@@ -211,3 +211,14 @@ it('BONUS: surge rises when orders outnumber riders', async () => {
   });
   expect(s.search_radius_m).toBeGreaterThan(6000);
 });
+
+it('survives losing a database connection mid-transaction', async () => {
+  const { tx } = await import('../src/db.js');
+  await expect(tx(async (t) => {
+    const { pid } = (await t.query('SELECT pg_backend_pid() AS pid')).rows[0];
+    await rows('SELECT pg_terminate_backend($1)', [pid]);
+    await sleep(200);
+    await t.query('SELECT 1');
+  })).rejects.toThrow();
+  expect(await rows('SELECT 1 AS ok')).toEqual([{ ok: 1 }]);
+});
